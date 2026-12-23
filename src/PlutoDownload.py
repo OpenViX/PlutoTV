@@ -32,10 +32,11 @@ from Components.ActionMap import ActionMap
 from Components.config import ConfigSelection, ConfigSubsection, config
 from Components.Label import Label
 from Components.ProgressBar import ProgressBar
+from Components.SystemInfo import SystemInfo
 from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
 from Tools.CountryCodes import ISO3166
-from Tools.Directories import fileExists, sanitizeFilename
+from Tools.Directories import fileExists, isPluginInstalled, sanitizeFilename
 
 from enigma import eDVBDB, eEPGCache, eServiceReference, eTimer
 
@@ -470,6 +471,20 @@ config.plugins.plutotv.country = ConfigSelection(default="local", choices=[("loc
 config.plugins.plutotv.picons = ConfigSelection(default="snp", choices=[("snp", _("service name")), ("srp", _("service reference")), ("", _("None"))])
 
 
+def get5002Player():  # the player of 5002 services: the one of ServiceApp if installed, otherwise the built in one, None if neither
+	if isPluginInstalled("ServiceApp", pluginType="SystemPlugins"):
+		return "exteplayer3"
+	return "ffmpeg" if SystemInfo.get("Ext3Service") else None
+
+
+PLAYER_5002 = get5002Player()
+config.plugins.plutotv.service_type = ConfigSelection(default="4097", choices=[("4097", _("4097 (GStreamer)")), ("5002", "5002 (%s)" % (PLAYER_5002 or "ffmpeg"))])
+
+
+def getServiceType():
+	return config.plugins.plutotv.service_type.value if PLAYER_5002 else "4097"
+
+
 def getselectedcountries(skip=0):
 	return [getattr(config.plugins.plutotv, "live_tv_country" + str(n)).value for n in range(1, NUMBER_OF_LIVETV_BOUQUETS + 1) if n != skip]
 
@@ -613,6 +628,7 @@ class PlutoDownloadBase():
 				self.session.openWithCallback(self.close, MessageBox, _("A silent download is in progress."), MessageBox.TYPE_INFO, timeout=30)
 			print("[PlutoDownload] A silent download is in progress.")
 			return
+		self.serviceType = getServiceType()
 		self.ccGenerator = self.cc()
 		self.piconFetcher = PiconFetcher(self)
 		self.manager()
@@ -693,10 +709,10 @@ class PlutoDownloadBase():
 
 				ch_sid, ch_hash, ch_name, ch_logourl, _id = self.channelsList[key][self.chitem]
 
-				self.bouquet.append("4097:0:1:%s:%s:FF:CCCC0000:0:0:0:%s:%s" % (ch_sid, self.tsid, plutoRequest.PLUTO_SCHEMA + _id, ch_name))
+				self.bouquet.append("%s:0:1:%s:%s:FF:CCCC0000:0:0:0:%s:%s" % (self.serviceType, ch_sid, self.tsid, plutoRequest.PLUTO_SCHEMA + _id, ch_name))
 				self.chitem += 1
 
-				ref = "4097:0:1:%s:%s:FF:CCCC0000:0:0:0" % (ch_sid, self.tsid)
+				ref = "%s:0:1:%s:%s:FF:CCCC0000:0:0:0" % (self.serviceType, ch_sid, self.tsid)
 				# print("[updateprogress] ref", ref)
 				threads.deferToThread(self.updateStatus, _("Waiting for Channel: ") + ch_name)  # GUI widget
 

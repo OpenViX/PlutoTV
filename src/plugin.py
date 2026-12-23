@@ -23,7 +23,7 @@
 
 # for localized messages
 from . import _, PluginLanguageDomain
-from .PlutoDownload import plutoRequest, PlutoDownload, Silent, getselectedcountries, PiconFetcher, COUNTRY_NAMES  # , getClips
+from .PlutoDownload import plutoRequest, PlutoDownload, Silent, getselectedcountries, getServiceType, PLAYER_5002, PiconFetcher, COUNTRY_NAMES  # , getClips
 from .Variables import RESUMEPOINTS_FILE, TIMER_FILE, PLUGIN_FOLDER, BOUQUET_FILE, NUMBER_OF_LIVETV_BOUQUETS, PLUGIN_ICON, USER_AGENT
 
 from skin import applySkinFactor, fonts, parameters
@@ -633,7 +633,7 @@ class PlutoTV(Screen, HelpableScreen):
 			url = plutoRequest.buildVodStreamURL(url, self.country)
 
 		if url and name:
-			string = "4097:0:0:0:0:0:0:0:0:0:%s:%s" % (quote(url), quote(name))
+			string = "%s:0:0:0:0:0:0:0:0:0:%s:%s" % (getServiceType(), quote(url), quote(name))
 			reference = eServiceReference(string)
 			if "m3u8" in url.lower():
 				self.session.open(Pluto_Player, service=reference, sid=id)
@@ -723,6 +723,8 @@ class PlutoSetup(Setup):
 			if n == 1 or getattr(config.plugins.plutotv, "live_tv_country" + str(n - 1)).value:
 				configList.append((_("LiveTV bouquet %s") % n, getattr(config.plugins.plutotv, "live_tv_country" + str(n)), _("Country for which LiveTV bouquet %s will be created.") % n))
 		configList.append(("---",))
+		if PLAYER_5002:
+			configList.append((_("Service type"), config.plugins.plutotv.service_type, _("The player for VoD and LiveTV: 4097 is GStreamer, 5002 is %s. The LiveTV bouquets change at their next update, or now with the green button in the main screen.") % PLAYER_5002))
 		configList.append((_("Picon type"), config.plugins.plutotv.picons, _("Using service name picons means they will continue to work even if the service reference changes. Also, they can be shared between channels of the same name that don't have the same service references.")))
 		configList.append((_("Data location"), config.plugins.plutotv.datalocation, _("Used for storing video cover graphics, etc. A hard drive that goes into standby mode or a slow network mount are not good choices.")))
 		self["config"].list = configList
