@@ -50,7 +50,7 @@ import uuid
 import zlib
 
 import threading  # for fetching picons
-from twisted.internet import threads  # for updating GUI widgets
+from twisted.internet import reactor, threads  # for updating GUI widgets
 
 
 class PlutoRequest:
@@ -611,27 +611,33 @@ class PlutoDownloadBase():
 		self.categories = []
 		self.state = 1  # this is a hack
 		self.silent = silent
-		PlutoDownloadBase.downloadActive = False
 		self.epgcache = eEPGCache.getInstance()
 
 	def cc(self):
 		countries = [x for x in getselectedcountries() if x] or [config.plugins.plutotv.country.value]
 		from enigma import eDVBDB
 		# Delete bouquets of not selected countries. Don't delete the bouquets we are updating so they retain their current position.
-		eDVBDB.getInstance().removeBouquet(re.escape(BOUQUET_FILE) % ("(?!%s).+" % "|".join(countries)))
+		reactor.callFromThread(eDVBDB.getInstance().removeBouquet, re.escape(BOUQUET_FILE) % ("(?!%s).+" % "|".join(countries)))
 		for cc in countries:
 			yield cc
 
-	def download(self):
+	def download(self):  # main thread
 		if PlutoDownloadBase.downloadActive:
 			if not self.silent:
 				self.session.openWithCallback(self.close, MessageBox, _("A silent download is in progress."), MessageBox.TYPE_INFO, timeout=30)
 			print("[PlutoDownload] A silent download is in progress.")
 			return
+		PlutoDownloadBase.downloadActive = True
 		self.serviceType = getServiceType()
 		self.ccGenerator = self.cc()
 		self.piconFetcher = PiconFetcher(self)
-		self.manager()
+		threads.deferToThread(self.downloadThread)  # the requests would block the GUI. Bouquets, timers and screens are changed in the main thread with reactor.callFromThread().
+
+	def downloadThread(self):
+		try:
+			self.manager()
+		finally:
+			PlutoDownloadBase.downloadActive = False
 
 	def manager(self):
 		PlutoDownloadBase.downloadActive = True
@@ -653,14 +659,14 @@ class PlutoDownloadBase():
 			self.piconFetcher = None
 			threads.deferToThread(self.updateStatus, _("LiveTV update completed"))  # GUI widget
 			time.sleep(3)
-			self.exitOk()
-			self.start()
+			reactor.callFromThread(self.exitOk)
+			reactor.callFromThread(self.start)
 
 	def downloadBouquet(self, cc):
 		self.bouquet = []
 		self.bouquetCC = cc
 		self.tsid = TSIDS.get(cc, "0")
-		self.stop()
+		reactor.callFromThread(self.stop)
 		self.channelsList.clear()
 		self.guideList.clear()
 		self.categories.clear()
@@ -677,7 +683,7 @@ class PlutoDownloadBase():
 			self.buildM3U(channel, "%X" % sid_map[channel["_id"]])
 
 		if len(self.categories) == 0:
-			self.noCategories()
+			reactor.callFromThread(self.noCategories)
 		else:
 			if self.categories[0] in self.channelsList:
 				self.subtotal = len(self.channelsList[self.categories[0]])
@@ -733,7 +739,7 @@ class PlutoDownloadBase():
 
 				self.piconFetcher.addPicon(ref, ch_name, ch_logourl, self.silent)
 			else:
-				eDVBDB.getInstance().addOrUpdateBouquet(BOUQUET_NAME % COUNTRY_NAMES.get(self.bouquetCC, self.bouquetCC), BOUQUET_FILE % self.bouquetCC, self.bouquet, False)  # place at bottom if not exists
+				reactor.callFromThread(eDVBDB.getInstance().addOrUpdateBouquet, BOUQUET_NAME % COUNTRY_NAMES.get(self.bouquetCC, self.bouquetCC), BOUQUET_FILE % self.bouquetCC, self.bouquet, False)  # place at bottom if not exists
 				os.makedirs(os.path.dirname(TIMER_FILE), exist_ok=True)  # create config folder recursive if not exists
 				open(TIMER_FILE, "w").write(str(time.time()))
 				self.manager()
@@ -912,7 +918,7 @@ class PlutoDownload(PlutoDownloadBase, Screen):
 
 	def init(self):
 		self["progress"].setValue(0)
-		threads.deferToThread(self.download)
+		self.download()
 
 	def exit(self):
 		self.session.openWithCallback(self.cleanup, MessageBox, _("The download is in progress. Exit now?"), MessageBox.TYPE_YESNO, timeout=30)
