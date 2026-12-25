@@ -640,6 +640,8 @@ class PlutoDownloadBase():
 			PlutoDownloadBase.downloadActive = False
 
 	def manager(self):
+		if not reactor.running:  # enigma2 is shutting down and waits for this thread: don't start the next country or the picons
+			return
 		PlutoDownloadBase.downloadActive = True
 		if cc := next(self.ccGenerator, None):
 			self.downloadBouquet(cc)
@@ -697,6 +699,8 @@ class PlutoDownloadBase():
 				self.updateprogress(param=i)
 
 	def updateprogress(self, param):
+		if not reactor.running:  # enigma2 is shutting down: the bouquet would not be written, so don't write the timer file either
+			return
 		if hasattr(self, "state") and self.state == 1:  # hack for exit before end
 			threads.deferToThread(self.updateProgressBar, param)
 			if param < self.total:
